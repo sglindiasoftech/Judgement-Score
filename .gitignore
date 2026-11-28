@@ -17,3 +17,7 @@ xcuserdata/
 *.xccheckout
 *.moved-aside
 *.xcscmblueprint
+
+# App Store Connect API credentials (never commit)
+.appstore_connect.env
+*.p8
