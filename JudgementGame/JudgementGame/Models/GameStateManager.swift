@@ -10,9 +10,14 @@ public class GameStateManager: ObservableObject {
     
     // New game setup draft state (all names default to empty strings)
     @Published public var setupNumPlayers: Int = 4
+    @Published public var setupNumDecks: Int = 2
     @Published public var setupPlayerNames: [String] = ["", "", "", ""]
     @Published public var setupStartCards: Int = 7
     @Published public var setupDealerIndex: Int = 0
+    
+    public var totalCardsInGame: Int {
+        setupNumDecks * 52
+    }
     
     // Undo & Editing state
     private var undoStack: [String] = [] // Game JSON snapshots
@@ -82,11 +87,15 @@ public class GameStateManager: ObservableObject {
     public func deleteGameFromHistory(gameId: String) {
         history.removeAll { $0.gameId == gameId }
         saveHistory()
+        if activeGame?.gameId == gameId {
+            clearSavedGame()
+        }
     }
     
     public func clearAllHistory() {
         history.removeAll()
         saveHistory()
+        clearSavedGame()
     }
     
     public func loadNameHistory() {
@@ -99,7 +108,7 @@ public class GameStateManager: ObservableObject {
         }
         
         if let raw = UserDefaults.standard.array(forKey: keyNameHistory) as? [String] {
-            self.nameHistory = raw.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+            self.nameHistory = raw.map { $0.uppercased() }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         } else {
             self.nameHistory = []
         }
@@ -111,10 +120,10 @@ public class GameStateManager: ObservableObject {
     }
     
     public func saveNameToHistory(_ name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !trimmed.isEmpty else { return }
         
-        var list = nameHistory.filter { $0.lowercased() != trimmed.lowercased() }
+        var list = nameHistory.map { $0.uppercased() }.filter { $0 != trimmed }
         list.append(trimmed)
         list.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         if list.count > 60 {
@@ -125,10 +134,11 @@ public class GameStateManager: ObservableObject {
     }
     
     public func updateNameInHistory(oldName: String, newName: String) {
-        let trimmedNew = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNew = newName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let trimmedOld = oldName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !trimmedNew.isEmpty else { return }
         
-        var list = nameHistory.filter { $0.lowercased() != oldName.lowercased() && $0.lowercased() != trimmedNew.lowercased() }
+        var list = nameHistory.map { $0.uppercased() }.filter { $0 != trimmedOld && $0 != trimmedNew }
         list.append(trimmedNew)
         list.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         self.nameHistory = list
@@ -136,7 +146,8 @@ public class GameStateManager: ObservableObject {
     }
     
     public func deleteNameFromHistory(_ name: String) {
-        let list = nameHistory.filter { $0.lowercased() != name.lowercased() }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let list = nameHistory.map { $0.uppercased() }.filter { $0 != trimmed }
         self.nameHistory = list
         UserDefaults.standard.set(list, forKey: keyNameHistory)
     }
@@ -158,9 +169,22 @@ public class GameStateManager: ObservableObject {
     
     public func initNewGameSetup() {
         setupNumPlayers = 4
+        setupNumDecks = 2
         setupPlayerNames = ["", "", "", ""]
-        setupStartCards = min(7, Game.maxStartCards(for: 4))
+        setupStartCards = min(7, Game.maxStartCards(for: 4, decks: 2))
         setupDealerIndex = 0
+    }
+    
+    public func updateDeckCount(delta: Int) {
+        let newDecks = max(1, min(4, setupNumDecks + delta))
+        setupNumDecks = newDecks
+        let maxCards = Game.maxStartCards(for: setupNumPlayers, decks: setupNumDecks)
+        if setupStartCards > maxCards {
+            setupStartCards = maxCards
+        }
+        if setupStartCards < 1 {
+            setupStartCards = 1
+        }
     }
     
     public func removePlayerRow(at index: Int) {
@@ -170,7 +194,7 @@ public class GameStateManager: ObservableObject {
         while setupPlayerNames.count < setupNumPlayers {
             setupPlayerNames.append("")
         }
-        let maxCards = Game.maxStartCards(for: setupNumPlayers)
+        let maxCards = Game.maxStartCards(for: setupNumPlayers, decks: setupNumDecks)
         if setupStartCards > maxCards {
             setupStartCards = maxCards
         }
@@ -190,7 +214,7 @@ public class GameStateManager: ObservableObject {
             setupPlayerNames = Array(setupPlayerNames.prefix(newCount))
         }
         
-        let maxCards = Game.maxStartCards(for: newCount)
+        let maxCards = Game.maxStartCards(for: newCount, decks: setupNumDecks)
         if setupStartCards > maxCards {
             setupStartCards = maxCards
         }
@@ -200,7 +224,7 @@ public class GameStateManager: ObservableObject {
     }
     
     public func updateStartCards(delta: Int) {
-        let maxCards = Game.maxStartCards(for: setupNumPlayers)
+        let maxCards = Game.maxStartCards(for: setupNumPlayers, decks: setupNumDecks)
         let newCards = max(1, min(maxCards, setupStartCards + delta))
         setupStartCards = newCards
     }
@@ -208,8 +232,8 @@ public class GameStateManager: ObservableObject {
     public func startGame() {
         var players: [Player] = []
         for i in 0..<setupNumPlayers {
-            let raw = setupPlayerNames[i].trimmingCharacters(in: .whitespacesAndNewlines)
-            let finalName = raw.isEmpty ? "Player \(i + 1)" : raw
+            let raw = setupPlayerNames[i].trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            let finalName = raw.isEmpty ? "PLAYER \(i + 1)" : raw
             players.append(Player(name: finalName, position: i))
             if !raw.isEmpty {
                 saveNameToHistory(raw)
@@ -220,7 +244,8 @@ public class GameStateManager: ObservableObject {
             numPlayers: setupNumPlayers,
             players: players,
             startingCards: setupStartCards,
-            dealerIndex: setupDealerIndex
+            dealerIndex: setupDealerIndex,
+            numberOfDecks: setupNumDecks
         )
         
         let firstRoundOrder = Game.buildAnnouncementOrder(dealerIndex: setupDealerIndex, numPlayers: setupNumPlayers, players: players)
@@ -289,6 +314,13 @@ public class GameStateManager: ObservableObject {
         return true
     }
     
+    public func returnToAnnouncePhase() {
+        guard activeGame != nil, !activeGame!.rounds.isEmpty else { return }
+        let roundIdx = activeGame!.rounds.count - 1
+        activeGame!.rounds[roundIdx].phase = .announce
+        saveGame()
+    }
+    
     public func setActualResult(playerIndex: Int, outcome: RoundOutcome) {
         guard activeGame != nil, !activeGame!.rounds.isEmpty else { return }
         let roundIdx = activeGame!.rounds.count - 1
@@ -296,14 +328,20 @@ public class GameStateManager: ObservableObject {
         saveGame()
     }
     
-    public func finishRound() {
-        guard activeGame != nil, !activeGame!.rounds.isEmpty else { return }
-        pushUndoSnapshot()
-        
+    public func finishRound() -> Bool {
+        guard activeGame != nil, !activeGame!.rounds.isEmpty else { return false }
         let roundIdx = activeGame!.rounds.count - 1
+        let round = activeGame!.rounds[roundIdx]
+        
+        if round.isAllActiveWinningInvalid(players: activeGame!.players) {
+            return false
+        }
+        
+        pushUndoSnapshot()
         computeRoundScores(roundIndex: roundIdx)
         activeGame!.rounds[roundIdx].phase = .summary
         saveGame()
+        return true
     }
     
     public func computeRoundScores(roundIndex: Int) {

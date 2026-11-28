@@ -114,9 +114,64 @@ public struct NewGameSetupView: View {
                         }
                     }
                     
+                    // Number of Decks Card
+                    FeltCardView {
+                        HStack {
+                            Text("Number of Decks")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(AppTheme.textDim)
+                            Spacer()
+                            Text("(\(stateManager.totalCardsInGame) cards)")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(AppTheme.goldDim)
+                        }
+                        
+                        HStack(spacing: 20) {
+                            Button(action: {
+                                activeFieldIndex = nil
+                                stateManager.updateDeckCount(delta: -1)
+                            }) {
+                                Image(systemName: "minus")
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundColor(stateManager.setupNumDecks > 1 ? AppTheme.gold : AppTheme.textDim.opacity(0.3))
+                                    .frame(width: 44, height: 44)
+                                    .background(AppTheme.feltLight)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
+                            }
+                            .disabled(stateManager.setupNumDecks <= 1)
+                            
+                            Text("\(stateManager.setupNumDecks)")
+                                .font(.system(size: 36, weight: .heavy))
+                                .foregroundColor(AppTheme.text)
+                                .frame(minWidth: 60)
+                            
+                            Button(action: {
+                                activeFieldIndex = nil
+                                stateManager.updateDeckCount(delta: 1)
+                            }) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundColor(stateManager.setupNumDecks < 4 ? AppTheme.gold : AppTheme.textDim.opacity(0.3))
+                                    .frame(width: 44, height: 44)
+                                    .background(AppTheme.feltLight)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
+                            }
+                            .disabled(stateManager.setupNumDecks >= 4)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                        
+                        Text(stateManager.setupNumDecks == 1 ? "1 standard deck = 52 cards" : "\(stateManager.setupNumDecks) standard decks = \(stateManager.totalCardsInGame) cards")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(AppTheme.textDim)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                    
                     // Starting Cards Card
                     FeltCardView {
-                        let maxCards = Game.maxStartCards(for: stateManager.setupNumPlayers)
+                        let maxCards = Game.maxStartCards(for: stateManager.setupNumPlayers, decks: stateManager.setupNumDecks)
                         
                         HStack {
                             Text("Starting Cards")
@@ -135,12 +190,13 @@ public struct NewGameSetupView: View {
                             }) {
                                 Image(systemName: "minus")
                                     .font(.system(size: 20, weight: .bold))
-                                    .foregroundColor(AppTheme.gold)
+                                    .foregroundColor(stateManager.setupStartCards > 1 ? AppTheme.gold : AppTheme.textDim.opacity(0.3))
                                     .frame(width: 44, height: 44)
                                     .background(AppTheme.feltLight)
                                     .clipShape(Circle())
                                     .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
                             }
+                            .disabled(stateManager.setupStartCards <= 1)
                             
                             Text("\(stateManager.setupStartCards)")
                                 .font(.system(size: 36, weight: .heavy))
@@ -153,17 +209,18 @@ public struct NewGameSetupView: View {
                             }) {
                                 Image(systemName: "plus")
                                     .font(.system(size: 20, weight: .bold))
-                                    .foregroundColor(AppTheme.gold)
+                                    .foregroundColor(stateManager.setupStartCards < maxCards ? AppTheme.gold : AppTheme.textDim.opacity(0.3))
                                     .frame(width: 44, height: 44)
                                     .background(AppTheme.feltLight)
                                     .clipShape(Circle())
                                     .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
                             }
+                            .disabled(stateManager.setupStartCards >= maxCards)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                         
-                        Text("\(stateManager.setupNumPlayers) players × \(stateManager.setupStartCards) cards = \(stateManager.setupNumPlayers * stateManager.setupStartCards) of 104 cards")
+                        Text("\(stateManager.setupNumPlayers) players × \(stateManager.setupStartCards) cards = \(stateManager.setupNumPlayers * stateManager.setupStartCards) of \(stateManager.totalCardsInGame) cards")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(AppTheme.textDim)
                             .frame(maxWidth: .infinity, alignment: .center)
@@ -191,7 +248,7 @@ public struct NewGameSetupView: View {
                                             .padding(.horizontal, 14)
                                             .padding(.vertical, 8)
                                             .background(isSelected ? AppTheme.gold : AppTheme.feltLight)
-                                            .foregroundColor(isSelected ? Color(red: 18/255.0, green: 51/255.0, blue: 31/255.0) : AppTheme.text)
+                                            .foregroundColor(isSelected ? .white : AppTheme.text)
                                             .clipShape(Capsule())
                                             .overlay(
                                                 Capsule()
@@ -264,12 +321,17 @@ struct PlayerNameRow: View {
                 .frame(width: 24, alignment: .trailing)
             
             HStack(spacing: 8) {
-                TextField("Player \(idx + 1) name", text: $name)
+                TextField("PLAYER \(idx + 1) NAME", text: $name)
                     .focused($activeFieldIndex, equals: idx)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundColor(AppTheme.text)
                     .autocorrectionDisabled(true)
-                    .textInputAutocapitalization(.words)
+                    .textInputAutocapitalization(.characters)
+                    .onChange(of: name) { newValue in
+                        if newValue != newValue.uppercased() {
+                            name = newValue.uppercased()
+                        }
+                    }
                 
                 if !name.isEmpty || canDelete {
                     Button(action: {

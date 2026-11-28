@@ -49,7 +49,7 @@ public struct GameHistoryDetailView: View {
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(AppTheme.textDim)
                             Spacer()
-                            Text(currentGame.players.map { $0.name }.joined(separator: ", "))
+                            Text(currentGame.players.map { $0.name.uppercased() }.joined(separator: ", "))
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(AppTheme.text)
                                 .lineLimit(1)
@@ -61,6 +61,16 @@ public struct GameHistoryDetailView: View {
                                 .foregroundColor(AppTheme.textDim)
                             Spacer()
                             Text("\(currentGame.startingCards)")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(AppTheme.text)
+                        }
+                        
+                        HStack {
+                            Text("Number of decks")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(AppTheme.textDim)
+                            Spacer()
+                            Text("\(currentGame.numberOfDecks) (\(currentGame.totalCards) cards)")
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(AppTheme.text)
                         }
@@ -128,7 +138,7 @@ public struct GameHistoryDetailView: View {
                                     let cum = round.cumulativeScores[player.position] ?? 0
                                     
                                     HStack {
-                                        Text(player.name)
+                                        Text(player.name.uppercased())
                                             .font(.system(size: 13, weight: .bold))
                                             .foregroundColor(AppTheme.text)
                                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,25 +169,23 @@ public struct GameHistoryDetailView: View {
                         }
                     }
                     
-                    // Delete Game Record Button (only for past completed games)
-                    if stateManager.activeGame?.gameId != game.gameId {
-                        Button(action: {
-                            showDeleteConfirmAlert = true
-                        }) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "trash.fill")
-                                Text("Delete Game from History")
-                            }
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(AppTheme.danger)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(AppTheme.danger.opacity(0.15))
-                            .cornerRadius(10)
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppTheme.danger.opacity(0.4), lineWidth: 1))
+                    // Delete Game Record Button
+                    Button(action: {
+                        showDeleteConfirmAlert = true
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "trash.fill")
+                            Text("Delete Game Record")
                         }
-                        .padding(.top, 8)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(AppTheme.danger)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(AppTheme.danger.opacity(0.15))
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppTheme.danger.opacity(0.4), lineWidth: 1))
                     }
+                    .padding(.top, 8)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 30)
