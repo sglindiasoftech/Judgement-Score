@@ -9,6 +9,8 @@ public struct MarkResultsView: View {
     @State private var showAbortConfirmAlert: Bool = false
     @State private var isScoreboardModalPresented: Bool = false
     @State private var isManagePlayersPresented: Bool = false
+    @State private var playerToQuit: Player? = nil
+    @State private var showQuitConfirmAlert: Bool = false
     
     var currentRound: Round? {
         stateManager.activeGame?.rounds.last
@@ -159,30 +161,38 @@ public struct MarkResultsView: View {
                         }
                         .padding(.top, 4)
                         
-                        // Player Outcome List
+                        // Player Outcome List (Active Players in Play Order)
+                        let canQuit = game.activePlayers.count > 2
                         VStack(spacing: 10) {
-                            ForEach(game.players, id: \.position) { player in
-                                let announced = round.announcements[player.position] ?? 0
-                                let currentOutcome = round.results[player.position] ?? .win
-                                let isDealer = player.position == round.dealerIndex
-                                let totalScore: Int = {
-                                    if game.rounds.count > 1 {
-                                        let prevRound = game.rounds[game.rounds.count - 2]
-                                        return prevRound.cumulativeScores[player.position] ?? 0
-                                    }
-                                    return 0
-                                }()
-                                
-                                PlayerResultRow(
-                                    player: player,
-                                    isDealer: isDealer,
-                                    announced: announced,
-                                    currentOutcome: currentOutcome,
-                                    totalScore: totalScore,
-                                    onSelectOutcome: { newOutcome in
-                                        stateManager.setActualResult(playerIndex: player.position, outcome: newOutcome)
-                                    }
-                                )
+                            ForEach(round.announcementOrder, id: \.self) { playerIdx in
+                                if let player = game.players.first(where: { $0.position == playerIdx }), !player.hasQuit {
+                                    let announced = round.announcements[player.position] ?? 0
+                                    let currentOutcome = round.results[player.position] ?? .win
+                                    let isDealer = player.position == round.dealerIndex
+                                    let totalScore: Int = {
+                                        if game.rounds.count > 1 {
+                                            let prevRound = game.rounds[game.rounds.count - 2]
+                                            return prevRound.cumulativeScores[player.position] ?? 0
+                                        }
+                                        return 0
+                                    }()
+                                    
+                                    PlayerResultRow(
+                                        player: player,
+                                        isDealer: isDealer,
+                                        announced: announced,
+                                        currentOutcome: currentOutcome,
+                                        totalScore: totalScore,
+                                        canQuit: canQuit,
+                                        onSelectOutcome: { newOutcome in
+                                            stateManager.setActualResult(playerIndex: player.position, outcome: newOutcome)
+                                        },
+                                        onQuit: {
+                                            playerToQuit = player
+                                            showQuitConfirmAlert = true
+                                        }
+                                    )
+                                }
                             }
                         }
                         
@@ -199,6 +209,20 @@ public struct MarkResultsView: View {
                         .padding(.bottom, 30)
                     }
                     .padding(.horizontal, 16)
+                }
+                .alert("Quit Game?", isPresented: $showQuitConfirmAlert) {
+                    Button("Yes, Quit Game", role: .destructive) {
+                        if let p = playerToQuit {
+                            stateManager.quitPlayer(playerIndex: p.position)
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    if let p = playerToQuit {
+                        Text("Does \(p.name.uppercased()) really want to quit? Their name will be removed from the screen, remaining players' order & dealer will reset, and the round will restart bidding for the remaining players.")
+                    } else {
+                        Text("Are you sure this player wants to quit?")
+                    }
                 }
             }
         }
@@ -231,6 +255,11 @@ public struct MarkResultsView: View {
             ManagePlayersSheetView()
                 .environmentObject(stateManager)
         }
+        .onChange(of: currentRound?.phase) { newPhase in
+            if newPhase == .announce {
+                currentNavigation = .announce
+            }
+        }
     }
 }
 
@@ -241,16 +270,17 @@ struct PlayerResultRow: View {
     let announced: Int
     let currentOutcome: RoundOutcome
     let totalScore: Int
+    let canQuit: Bool
     let onSelectOutcome: (RoundOutcome) -> Void
+    let onQuit: () -> Void
     
     var previewScore: Int {
-        if player.hasQuit { return 0 }
-        return currentOutcome == .win ? (10 + announced) : (-announced)
+        currentOutcome == .win ? (10 + announced) : (-announced)
     }
     
     var body: some View {
         HStack(alignment: .center) {
-            // Left: Player Name (50% larger font, 24pt) & Dealer/Quit Badge
+            // Left: Player Name (50% larger font, 24pt) & Dealer Badge
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(player.name.uppercased())
@@ -259,9 +289,9 @@ struct PlayerResultRow: View {
                         .allowsTightening(true)
                         .minimumScaleFactor(0.35)
                         .layoutPriority(1)
-                        .foregroundColor(player.hasQuit ? AppTheme.textDim : AppTheme.text)
+                        .foregroundColor(AppTheme.text)
                     
-                    if isDealer && !player.hasQuit {
+                    if isDealer {
                         Text("DEALER")
                             .font(.system(size: 11, weight: .black))
                             .padding(.horizontal, 6)
@@ -271,57 +301,49 @@ struct PlayerResultRow: View {
                             .cornerRadius(6)
                             .fixedSize()
                     }
-                    
-                    if player.hasQuit {
-                        Text("🧊 QUIT")
-                            .font(.system(size: 10, weight: .black))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(red: 224/255.0, green: 242/255.0, blue: 254/255.0))
-                            .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
-                            .cornerRadius(6)
-                            .fixedSize()
-                    }
                 }
                 
-                Text("Net Score: \(totalScore)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(totalScore < 0 ? AppTheme.danger : AppTheme.gold)
+                HStack(spacing: 8) {
+                    Text("Net Score: \(totalScore)")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(totalScore < 0 ? AppTheme.danger : AppTheme.gold)
+                    
+                    if canQuit {
+                        Button(action: onQuit) {
+                            HStack(spacing: 3) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 11))
+                                Text("Quit")
+                                    .font(.system(size: 11, weight: .bold))
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(AppTheme.danger.opacity(0.12))
+                            .foregroundColor(AppTheme.danger)
+                            .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
             
             Spacer()
             
             // Middle / Blank Space: Bid No. & Points preview (+10)
-            if player.hasQuit {
-                Text("Score Frozen")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
-            } else {
-                VStack(spacing: 1) {
-                    Text("Bid: \(announced)")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(AppTheme.text)
-                    
-                    Text(previewScore >= 0 ? "+\(previewScore)" : "\(previewScore)")
-                        .font(.system(size: 18, weight: .black))
-                        .foregroundColor(previewScore >= 0 ? AppTheme.success : AppTheme.danger)
-                }
+            VStack(spacing: 1) {
+                Text("Bid: \(announced)")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(AppTheme.text)
+                
+                Text(previewScore >= 0 ? "+\(previewScore)" : "\(previewScore)")
+                    .font(.system(size: 18, weight: .black))
+                    .foregroundColor(previewScore >= 0 ? AppTheme.success : AppTheme.danger)
             }
             
             Spacer()
             
             // Right: Win / Lost Buttons
-            if player.hasQuit {
-                Text("Frozen")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(AppTheme.cardBg)
-                    .cornerRadius(8)
-            } else {
-                // Win / Lost Segmented Tabs
-                HStack(spacing: 4) {
+            HStack(spacing: 4) {
                     Button(action: {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
@@ -362,7 +384,6 @@ struct PlayerResultRow: View {
                 .background(AppTheme.feltLight)
                 .cornerRadius(10)
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppTheme.border, lineWidth: 1))
-            }
         }
         .padding(12)
         .background(AppTheme.feltLight)

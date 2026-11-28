@@ -74,7 +74,7 @@ public struct GameHistoryView: View {
                                                     .cornerRadius(6)
                                             }
                                             
-                                            Text("\(active.numPlayers) players · \(active.numberOfDecks) deck\(active.numberOfDecks > 1 ? "s" : "") · started \(active.startingCards) cards")
+                                            Text("\(active.activePlayers.count) players · \(active.numberOfDecks) deck\(active.numberOfDecks > 1 ? "s" : "") · started \(active.startingCards) cards")
                                                 .font(.system(size: 12, weight: .medium))
                                                 .foregroundColor(AppTheme.textDim)
                                         }

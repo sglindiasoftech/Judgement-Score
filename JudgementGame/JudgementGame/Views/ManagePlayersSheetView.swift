@@ -4,7 +4,7 @@ public struct ManagePlayersSheetView: View {
     @EnvironmentObject var stateManager: GameStateManager
     @Environment(\.dismiss) var dismiss
     
-    @State private var playerToToggle: Player? = nil
+    @State private var playerToQuit: Player? = nil
     @State private var showConfirmAlert: Bool = false
     
     public var body: some View {
@@ -15,7 +15,7 @@ public struct ManagePlayersSheetView: View {
                     Text("Manage Players")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(AppTheme.gold)
-                    Text("Freeze player score by quitting at any time")
+                    Text("Remove a player from active play at any point")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(AppTheme.textDim)
                 }
@@ -32,10 +32,26 @@ public struct ManagePlayersSheetView: View {
             .padding(.horizontal, 16)
             
             if let game = stateManager.activeGame {
+                let activePlayers = game.activePlayers
+                let canQuit = activePlayers.count > 2
+                
                 ScrollView {
                     VStack(spacing: 12) {
-                        ForEach(game.players, id: \.position) { player in
-                            let currentTotal = game.rounds.last?.cumulativeScores[player.position] ?? 0
+                        if !canQuit {
+                            Text("At least 2 active players are required to continue the game.")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(AppTheme.textDim)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.bottom, 2)
+                        }
+                        
+                        ForEach(activePlayers, id: \.position) { player in
+                            let currentTotal: Int = {
+                                if let lastScored = game.rounds.last(where: { !$0.cumulativeScores.isEmpty }) {
+                                    return lastScored.cumulativeScores[player.position] ?? 0
+                                }
+                                return 0
+                            }()
                             
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -44,24 +60,13 @@ public struct ManagePlayersSheetView: View {
                                             .font(.system(size: 16, weight: .bold))
                                             .foregroundColor(AppTheme.text)
                                         
-                                        if player.hasQuit {
-                                            Text("🧊 QUIT (FROZEN)")
-                                                .font(.system(size: 10, weight: .black))
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(Color(red: 224/255.0, green: 242/255.0, blue: 254/255.0))
-                                                .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
-                                                .cornerRadius(6)
-                                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0).opacity(0.3), lineWidth: 1))
-                                        } else {
-                                            Text("ACTIVE")
-                                                .font(.system(size: 10, weight: .black))
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(AppTheme.feltLight)
-                                                .foregroundColor(AppTheme.success)
-                                                .cornerRadius(6)
-                                        }
+                                        Text("ACTIVE")
+                                            .font(.system(size: 10, weight: .black))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(AppTheme.feltLight)
+                                            .foregroundColor(AppTheme.success)
+                                            .cornerRadius(6)
                                     }
                                     
                                     Text("Score: \(currentTotal) pts")
@@ -72,24 +77,25 @@ public struct ManagePlayersSheetView: View {
                                 Spacer()
                                 
                                 Button(action: {
-                                    playerToToggle = player
+                                    playerToQuit = player
                                     showConfirmAlert = true
                                 }) {
                                     HStack(spacing: 4) {
-                                        Image(systemName: player.hasQuit ? "arrow.uturn.backward.circle.fill" : "snowflake")
-                                        Text(player.hasQuit ? "Rejoin" : "Quit Game")
+                                        Image(systemName: "xmark.circle.fill")
+                                        Text("Quit Game")
                                     }
                                     .font(.system(size: 13, weight: .bold))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
-                                    .background(player.hasQuit ? AppTheme.feltLight : AppTheme.danger.opacity(0.2))
-                                    .foregroundColor(player.hasQuit ? AppTheme.gold : AppTheme.danger)
+                                    .background(canQuit ? AppTheme.danger.opacity(0.2) : AppTheme.feltLight)
+                                    .foregroundColor(canQuit ? AppTheme.danger : AppTheme.textDim)
                                     .cornerRadius(8)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 8)
-                                            .stroke(player.hasQuit ? AppTheme.border : AppTheme.danger.opacity(0.6), lineWidth: 1)
+                                            .stroke(canQuit ? AppTheme.danger.opacity(0.6) : AppTheme.border, lineWidth: 1)
                                     )
                                 }
+                                .disabled(!canQuit)
                             }
                             .padding(12)
                             .background(AppTheme.cardBg)
@@ -113,22 +119,18 @@ public struct ManagePlayersSheetView: View {
             .padding(.bottom, 20)
         }
         .feltBackground()
-        .alert(isPresented: $showConfirmAlert) {
-            if let p = playerToToggle {
-                let isQuitting = !p.hasQuit
-                let actionText = isQuitting ? "Quit Game & Freeze Score?" : "Rejoin Game?"
-                let messageText = isQuitting ? "\(p.name)'s score will be frozen at its current total and will not increase or decrease for any remaining rounds." : "\(p.name) will rejoin active play for upcoming rounds."
-                
-                return Alert(
-                    title: Text(actionText),
-                    message: Text(messageText),
-                    primaryButton: .destructive(Text(isQuitting ? "Yes, Quit Game" : "Rejoin")) {
-                        stateManager.togglePlayerQuitStatus(playerIndex: p.position)
-                    },
-                    secondaryButton: .cancel()
-                )
+        .alert("Quit Game?", isPresented: $showConfirmAlert) {
+            Button("Yes, Quit Game", role: .destructive) {
+                if let p = playerToQuit {
+                    stateManager.quitPlayer(playerIndex: p.position)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let p = playerToQuit {
+                Text("Does \(p.name.uppercased()) really want to quit? Their name will be removed from the screen, remaining players' order & dealer will reset, and remaining scores stay intact.")
             } else {
-                return Alert(title: Text("Manage Player"))
+                Text("Are you sure this player wants to quit?")
             }
         }
     }

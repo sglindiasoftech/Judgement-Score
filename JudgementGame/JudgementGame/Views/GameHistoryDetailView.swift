@@ -49,7 +49,7 @@ public struct GameHistoryDetailView: View {
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(AppTheme.textDim)
                             Spacer()
-                            Text(currentGame.players.map { $0.name.uppercased() }.joined(separator: ", "))
+                            Text(currentGame.activePlayers.map { $0.name.uppercased() }.joined(separator: ", "))
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(AppTheme.text)
                                 .lineLimit(1)
@@ -131,7 +131,7 @@ public struct GameHistoryDetailView: View {
                                 
                                 Divider().background(AppTheme.border)
                                 
-                                ForEach(currentGame.players, id: \.position) { player in
+                                ForEach(currentGame.players.filter { round.isActiveInRound(player: $0) }, id: \.position) { player in
                                     let ann = round.announcements[player.position] ?? 0
                                     let won = round.results[player.position] == .win
                                     let sc = round.roundScores[player.position] ?? 0

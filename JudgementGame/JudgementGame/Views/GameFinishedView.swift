@@ -10,7 +10,7 @@ public struct GameFinishedView: View {
     
     var rankedPlayers: [(name: String, score: Int, rank: Int, isWinner: Bool)] {
         guard let game = activeGame, let finalScores = game.finalScores else { return [] }
-        var list = game.players.map { (name: $0.name, score: finalScores[$0.position] ?? 0) }
+        var list = game.activePlayers.map { (name: $0.name, score: finalScores[$0.position] ?? 0) }
         list.sort { $0.score > $1.score }
         
         var result: [(name: String, score: Int, rank: Int, isWinner: Bool)] = []

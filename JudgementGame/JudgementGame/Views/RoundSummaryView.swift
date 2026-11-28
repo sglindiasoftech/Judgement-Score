@@ -7,6 +7,7 @@ public struct RoundSummaryView: View {
     @State private var showGameOptionsAlert: Bool = false
     @State private var showAbortConfirmAlert: Bool = false
     @State private var showUndoConfirmAlert: Bool = false
+    @State private var isManagePlayersPresented: Bool = false
     
     var currentRound: Round? {
         stateManager.activeGame?.rounds.last
@@ -29,13 +30,29 @@ public struct RoundSummaryView: View {
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(AppTheme.text)
                     Spacer()
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        Button(action: {
+                            isManagePlayersPresented = true
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "person.2.fill")
+                                Text("Players")
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(AppTheme.feltLight)
+                            .foregroundColor(AppTheme.text)
+                            .cornerRadius(8)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.border, lineWidth: 1))
+                        }
+                        
                         Button(action: {
                             showUndoConfirmAlert = true
                         }) {
                             Text("Undo")
-                                .font(.system(size: 14, weight: .semibold))
-                                .padding(.horizontal, 10)
+                                .font(.system(size: 13, weight: .semibold))
+                                .padding(.horizontal, 8)
                                 .padding(.vertical, 6)
                                 .background(AppTheme.feltLight)
                                 .foregroundColor(AppTheme.gold)
@@ -75,7 +92,12 @@ public struct RoundSummaryView: View {
                                 
                                 Divider().background(AppTheme.border)
                                 
-                                ForEach(round.announcementOrder, id: \.self) { playerIdx in
+                                let roundPlayerIds = round.announcementOrder.filter { idx in
+                                    guard let p = game.players.first(where: { $0.position == idx }) else { return false }
+                                    return round.isActiveInRound(player: p)
+                                }
+                                
+                                ForEach(roundPlayerIds, id: \.self) { playerIdx in
                                     if let player = game.players.first(where: { $0.position == playerIdx }) {
                                         let ann = round.announcements[playerIdx] ?? 0
                                         let won = round.results[playerIdx] == .win
@@ -107,7 +129,7 @@ public struct RoundSummaryView: View {
                                         }
                                         .padding(.vertical, 4)
                                         
-                                        if playerIdx != round.announcementOrder.last {
+                                        if playerIdx != roundPlayerIds.last {
                                             Divider().background(AppTheme.border.opacity(0.5))
                                         }
                                     }
@@ -181,12 +203,20 @@ public struct RoundSummaryView: View {
         } message: {
             Text("This will remove the most recently submitted round result so you can re-enter it.")
         }
+        .sheet(isPresented: $isManagePlayersPresented) {
+            ManagePlayersSheetView()
+                .environmentObject(stateManager)
+        }
     }
 }
 
 // Scoreboard Table Component with +25% enlarged digits for supreme clarity
 public struct ScoreboardTableView: View {
     let game: Game
+    
+    var displayPlayers: [Player] {
+        game.activePlayers
+    }
     
     var totalGameRounds: Int {
         game.startingCards
@@ -201,12 +231,12 @@ public struct ScoreboardTableView: View {
             return last.cumulativeScores
         }
         var res: [Int: Int] = [:]
-        for p in game.players { res[p.position] = 0 }
+        for p in displayPlayers { res[p.position] = 0 }
         return res
     }
     
     var topScore: Int {
-        currentTotals.values.max() ?? 0
+        displayPlayers.map { currentTotals[$0.position] ?? 0 }.max() ?? 0
     }
     
     public var body: some View {
@@ -225,21 +255,14 @@ public struct ScoreboardTableView: View {
                             .foregroundColor(AppTheme.goldDim)
                             .frame(width: 102, alignment: .leading)
                         
-                        ForEach(game.players, id: \.position) { player in
-                            VStack(spacing: 1) {
-                                Text(player.name.uppercased())
-                                    .font(.system(size: 15, weight: .black))
-                                    .lineLimit(1)
-                                    .allowsTightening(true)
-                                    .minimumScaleFactor(0.4)
-                                    .foregroundColor(player.hasQuit ? AppTheme.textDim : AppTheme.gold)
-                                if player.hasQuit {
-                                    Text("🧊 QUIT")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
-                                }
-                            }
-                            .frame(width: 96, alignment: .center)
+                        ForEach(displayPlayers, id: \.position) { player in
+                            Text(player.name.uppercased())
+                                .font(.system(size: 15, weight: .black))
+                                .lineLimit(1)
+                                .allowsTightening(true)
+                                .minimumScaleFactor(0.4)
+                                .foregroundColor(AppTheme.gold)
+                                .frame(width: 96, alignment: .center)
                         }
                     }
                     .padding(.vertical, 10)
@@ -260,19 +283,12 @@ public struct ScoreboardTableView: View {
                                 .foregroundColor(isPlayed ? AppTheme.text : AppTheme.textDim.opacity(0.6))
                                 .frame(width: 102, alignment: .leading)
                             
-                            ForEach(game.players, id: \.position) { player in
+                            ForEach(displayPlayers, id: \.position) { player in
                                 if let r = roundObj, let sc = r.roundScores[player.position] {
-                                    if player.hasQuit && roundNum >= (player.quitRound ?? 0) {
-                                        Text("🧊 0")
-                                            .font(.system(size: 15, weight: .bold))
-                                            .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
-                                            .frame(width: 96, alignment: .center)
-                                    } else {
-                                        Text(sc >= 0 ? "+\(sc)" : "\(sc)")
-                                            .font(.system(size: 17, weight: .heavy))
-                                            .foregroundColor(sc >= 0 ? AppTheme.success : AppTheme.danger)
-                                            .frame(width: 96, alignment: .center)
-                                    }
+                                    Text(sc >= 0 ? "+\(sc)" : "\(sc)")
+                                        .font(.system(size: 17, weight: .heavy))
+                                        .foregroundColor(sc >= 0 ? AppTheme.success : AppTheme.danger)
+                                        .frame(width: 96, alignment: .center)
                                 } else {
                                     Text("-")
                                         .font(.system(size: 16, weight: .regular))
@@ -300,24 +316,17 @@ public struct ScoreboardTableView: View {
                         }
                         .frame(width: 102, alignment: .leading)
                         
-                        ForEach(game.players, id: \.position) { player in
+                        ForEach(displayPlayers, id: \.position) { player in
                             let val = currentTotals[player.position] ?? 0
-                            let isLeader = (playedRounds.count > 0 && val == topScore && !player.hasQuit)
+                            let isLeader = (playedRounds.count > 0 && val == topScore)
                             
-                            VStack(spacing: 1) {
-                                HStack(spacing: 3) {
-                                    Text("\(val)")
-                                        .font(.system(size: 20, weight: .black))
-                                        .foregroundColor(player.hasQuit ? Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0) : (isLeader ? AppTheme.gold : AppTheme.text))
-                                    if isLeader {
-                                        Text("⭐")
-                                            .font(.system(size: 13))
-                                    }
-                                }
-                                if player.hasQuit {
-                                    Text("FROZEN")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
+                            HStack(spacing: 3) {
+                                Text("\(val)")
+                                    .font(.system(size: 20, weight: .black))
+                                    .foregroundColor(isLeader ? AppTheme.gold : AppTheme.text)
+                                if isLeader {
+                                    Text("⭐")
+                                        .font(.system(size: 13))
                                 }
                             }
                             .frame(width: 96, alignment: .center)

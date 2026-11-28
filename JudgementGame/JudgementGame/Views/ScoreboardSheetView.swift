@@ -90,7 +90,7 @@ public struct ScoreboardSheetView: View {
                 }) {
                     HStack(spacing: 6) {
                         Image(systemName: "person.badge.minus")
-                        Text("Manage Players (Quit Game / Freeze Score)")
+                        Text("Manage Players (Quit Game)")
                     }
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(AppTheme.gold)

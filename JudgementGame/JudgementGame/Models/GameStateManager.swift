@@ -265,23 +265,66 @@ public class GameStateManager: ObservableObject {
     
     // MARK: - Gameplay Actions
     
-    public func togglePlayerQuitStatus(playerIndex: Int) {
-        guard activeGame != nil else { return }
-        if let pIdx = activeGame!.players.firstIndex(where: { $0.position == playerIndex }) {
-            let currentStatus = activeGame!.players[pIdx].hasQuit
-            let newStatus = !currentStatus
-            let currentRoundNumber = activeGame!.rounds.count
-            activeGame!.players[pIdx].hasQuit = newStatus
-            activeGame!.players[pIdx].quitRound = newStatus ? currentRoundNumber : nil
+    /// Removes a player from active play mid-game, keeping at least 2 active players,
+    /// preserving all prior scores, and resetting the dealer & play order if needed.
+    public func quitPlayer(playerIndex: Int) {
+        guard var game = activeGame, !game.rounds.isEmpty else { return }
+        guard game.activePlayers.count > 2 else { return }
+        guard let pIdx = game.players.firstIndex(where: { $0.position == playerIndex }),
+              !game.players[pIdx].hasQuit else { return }
+        
+        let roundIdx = game.rounds.count - 1
+        let currentPhase = game.rounds[roundIdx].phase
+        let currentRoundNumber = game.rounds[roundIdx].roundNumber
+        
+        game.players[pIdx].hasQuit = true
+        // If the current round is already scored (.summary), they completed it and leave before the next round.
+        game.players[pIdx].quitRound = (currentPhase == .summary) ? (currentRoundNumber + 1) : currentRoundNumber
+        
+        if currentPhase != .summary {
+            // Remove quitting player from the active round's bids/results
+            game.rounds[roundIdx].announcements.removeValue(forKey: playerIndex)
+            game.rounds[roundIdx].results.removeValue(forKey: playerIndex)
             
-            // Re-compute round scores for all completed rounds
-            for rIdx in 0..<activeGame!.rounds.count {
-                if !activeGame!.rounds[rIdx].roundScores.isEmpty {
-                    computeRoundScores(roundIndex: rIdx)
-                }
+            // If the current dealer quit, advance dealer to the next active player clockwise
+            if game.rounds[roundIdx].dealerIndex == playerIndex {
+                let nextDealer = game.nextActiveDealerIndex(from: playerIndex)
+                game.rounds[roundIdx].dealerIndex = nextDealer
+                game.currentDealerIndex = nextDealer
             }
-            saveGame()
+            
+            // Rebuild active player order ending with the active dealer
+            let updatedOrder = Game.buildAnnouncementOrder(
+                dealerIndex: game.rounds[roundIdx].dealerIndex,
+                numPlayers: game.numPlayers,
+                players: game.players
+            )
+            game.rounds[roundIdx].announcementOrder = updatedOrder
+            
+            // Ensure remaining active players have valid bid entries
+            let cards = game.rounds[roundIdx].cardsPerPlayer
+            for pos in updatedOrder {
+                let bid = game.rounds[roundIdx].announcements[pos] ?? 0
+                game.rounds[roundIdx].announcements[pos] = max(0, min(cards, bid))
+            }
+            
+            // If quitting mid-round during results entry, return to announce phase so remaining players can confirm bids
+            if currentPhase == .actual {
+                game.rounds[roundIdx].phase = .announce
+            }
+        } else {
+            // Between rounds: if the current dealer quit, point next dealer tracking at the next active player
+            if game.currentDealerIndex == playerIndex {
+                game.currentDealerIndex = game.nextActiveDealerIndex(from: playerIndex)
+            }
         }
+        
+        self.activeGame = game
+        saveGame()
+    }
+    
+    public func togglePlayerQuitStatus(playerIndex: Int) {
+        quitPlayer(playerIndex: playerIndex)
     }
     
     public func updateAnnouncement(playerIndex: Int, bid: Int) {
@@ -303,8 +346,8 @@ public class GameStateManager: ObservableObject {
         }
         
         activeGame!.rounds[roundIdx].phase = .actual
-        // Default everyone to 'win' initially if results empty
-        for player in activeGame!.players {
+        // Default active players to 'win' initially if results empty
+        for player in activeGame!.activePlayers {
             if activeGame!.rounds[roundIdx].results[player.position] == nil {
                 activeGame!.rounds[roundIdx].results[player.position] = .win
             }
@@ -358,8 +401,9 @@ public class GameStateManager: ObservableObject {
         
         for player in activeGame!.players {
             let idx = player.position
-            if player.hasQuit {
-                // Score is fridged/frozen: 0 round score, cumulative remains at last saved value
+            let activeInRound = activeGame!.rounds[roundIndex].isActiveInRound(player: player)
+            if !activeInRound {
+                // Player quit before/during this round: 0 round score, cumulative stays frozen at previous total
                 activeGame!.rounds[roundIndex].roundScores[idx] = 0
                 activeGame!.rounds[roundIndex].cumulativeScores[idx] = prevCumulative[idx] ?? 0
             } else {
@@ -430,7 +474,7 @@ public class GameStateManager: ObservableObject {
         activeGame!.finalScores = lastRound.cumulativeScores
         
         var scoreList: [(name: String, score: Int)] = []
-        for p in activeGame!.players {
+        for p in activeGame!.activePlayers {
             let score = lastRound.cumulativeScores[p.position] ?? 0
             scoreList.append((p.name, score))
         }
@@ -459,7 +503,8 @@ public class GameStateManager: ObservableObject {
         guard let rIdx = activeGame!.rounds.firstIndex(where: { $0.roundNumber == roundNumber }) else { return false }
         
         let cardsPerPlayer = activeGame!.rounds[rIdx].cardsPerPlayer
-        let totalAnnounced = newAnnouncements.values.reduce(0, +)
+        let roundPlayers = activeGame!.players.filter { activeGame!.rounds[rIdx].isActiveInRound(player: $0) }
+        let totalAnnounced = roundPlayers.reduce(0) { $0 + (newAnnouncements[$1.position] ?? 0) }
         if totalAnnounced == cardsPerPlayer {
             return false // Total cannot equal cards per player
         }
@@ -479,7 +524,7 @@ public class GameStateManager: ObservableObject {
         if activeGame!.status == .finished, let lastRound = activeGame!.rounds.last {
             activeGame!.finalScores = lastRound.cumulativeScores
             var scoreList: [(name: String, score: Int)] = []
-            for p in activeGame!.players {
+            for p in activeGame!.activePlayers {
                 let score = lastRound.cumulativeScores[p.position] ?? 0
                 scoreList.append((p.name, score))
             }

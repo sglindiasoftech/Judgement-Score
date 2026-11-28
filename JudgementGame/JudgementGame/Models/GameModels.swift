@@ -64,12 +64,14 @@ public struct Round: Identifiable, Codable, Hashable {
         announcements.values.reduce(0, +)
     }
     
+    public func isActiveInRound(player: Player) -> Bool {
+        !player.hasQuit || roundNumber < (player.quitRound ?? Int.max)
+    }
+    
     public func activeTotalAnnounced(players: [Player]) -> Int {
         var sum = 0
-        for p in players {
-            if !p.hasQuit {
-                sum += (announcements[p.position] ?? 0)
-            }
+        for p in players where isActiveInRound(player: p) {
+            sum += (announcements[p.position] ?? 0)
         }
         return sum
     }
@@ -83,7 +85,7 @@ public struct Round: Identifiable, Codable, Hashable {
     }
     
     public func isAllActiveWinningInvalid(players: [Player]) -> Bool {
-        let active = players.filter { !$0.hasQuit }
+        let active = players.filter { isActiveInRound(player: $0) }
         guard !active.isEmpty else { return false }
         // In Judgement, all active players cannot win because activeTotalAnnounced != cardsPerPlayer
         return active.allSatisfy { results[$0.position] == .win }
@@ -166,10 +168,15 @@ public struct Game: Identifiable, Codable, Hashable {
     }
     
     public static func buildAnnouncementOrder(dealerIndex: Int, numPlayers: Int, players: [Player] = []) -> [Int] {
+        guard numPlayers > 0 else { return [] }
         var order: [Int] = []
         for i in 1...numPlayers {
             let pos = (dealerIndex + i) % numPlayers
-            order.append(pos)
+            if players.isEmpty {
+                order.append(pos)
+            } else if let p = players.first(where: { $0.position == pos }), !p.hasQuit {
+                order.append(pos)
+            }
         }
         return order
     }

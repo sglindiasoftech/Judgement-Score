@@ -48,7 +48,7 @@ public struct EditRoundSheetView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)
                     
-                    ForEach(game.players, id: \.position) { player in
+                    ForEach(game.players.filter { round.isActiveInRound(player: $0) }, id: \.position) { player in
                         let playerIdx = player.position
                         let currentBid = announcements[playerIdx] ?? 0
                         let currentOutcome = results[playerIdx] ?? .win
@@ -162,7 +162,8 @@ public struct EditRoundSheetView: View {
                     
                     VStack(spacing: 10) {
                         PrimaryGoldButton(title: "Save Changes", iconName: "checkmark.circle.fill") {
-                            let totalAnnounced = announcements.values.reduce(0, +)
+                            let roundPlayers = game.players.filter { round.isActiveInRound(player: $0) }
+                            let totalAnnounced = roundPlayers.reduce(0) { $0 + (announcements[$1.position] ?? 0) }
                             if totalAnnounced == round.cardsPerPlayer {
                                 SoundManager.shared.playBellAlertSound()
                                 alertMessage = "Total announced cannot equal cards per player (\(round.cardsPerPlayer)). Adjust one value."

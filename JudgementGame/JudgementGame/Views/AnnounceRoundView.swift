@@ -11,6 +11,8 @@ public struct AnnounceRoundView: View {
     @State private var isScoreboardModalPresented: Bool = false
     @State private var isManagePlayersPresented: Bool = false
     @State private var roundToEdit: Round? = nil
+    @State private var playerToQuit: Player? = nil
+    @State private var showQuitConfirmAlert: Bool = false
     @FocusState private var focusedPlayerIndex: Int?
     
     private func playNativeAlertSound() {
@@ -119,24 +121,28 @@ public struct AnnounceRoundView: View {
                                 .background(AppTheme.border)
                                 .padding(.vertical, 2)
                             
+                            let totalAnnounced = round.activeTotalAnnounced(players: game.players)
+                            let dealerViolated = round.isDealerRestrictionViolated(players: game.players)
+                            
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Total Announced Sets")
                                         .font(.system(size: 13, weight: .bold))
                                         .foregroundColor(AppTheme.text)
-                                    Text(round.isDealerRestrictionViolated ? "Equals cards distributed! (Not allowed)" : "Must not equal \(round.cardsPerPlayer)")
+                                    Text(dealerViolated ? "Equals cards distributed! (Not allowed)" : "Must not equal \(round.cardsPerPlayer)")
                                         .font(.system(size: 11, weight: .medium))
-                                        .foregroundColor(round.isDealerRestrictionViolated ? AppTheme.danger : AppTheme.textDim)
+                                        .foregroundColor(dealerViolated ? AppTheme.danger : AppTheme.textDim)
                                 }
                                 Spacer()
-                                Text("\(round.totalAnnounced)")
+                                Text("\(totalAnnounced)")
                                     .font(.system(size: 28, weight: .heavy))
-                                    .foregroundColor(round.isDealerRestrictionViolated ? AppTheme.danger : AppTheme.gold)
+                                    .foregroundColor(dealerViolated ? AppTheme.danger : AppTheme.gold)
                             }
                         }
                         
                         // Dealer Restriction Warning Banner
-                        if round.isDealerRestrictionViolated {
+                        let dealerViolatedBanner = round.isDealerRestrictionViolated(players: game.players)
+                        if dealerViolatedBanner {
                             let dealerName = game.players.first(where: { $0.position == round.dealerIndex })?.name ?? "Dealer"
                             HStack(spacing: 10) {
                                 Image(systemName: "exclamationmark.triangle.fill")
@@ -164,10 +170,11 @@ public struct AnnounceRoundView: View {
                         }
                         .padding(.top, 4)
                         
-                        // Player Bids List in Dealer Turn Order
+                        // Player Bids List in Dealer Turn Order (Active Players Only)
+                        let canQuit = game.activePlayers.count > 2
                         VStack(spacing: 10) {
                             ForEach(round.announcementOrder, id: \.self) { playerIdx in
-                                if let player = game.players.first(where: { $0.position == playerIdx }) {
+                                if let player = game.players.first(where: { $0.position == playerIdx }), !player.hasQuit {
                                     let currentBid = round.announcements[playerIdx] ?? 0
                                     let isDealer = playerIdx == round.dealerIndex
                                     let totalScore: Int = {
@@ -184,9 +191,15 @@ public struct AnnounceRoundView: View {
                                         cardsPerPlayer: round.cardsPerPlayer,
                                         currentBid: currentBid,
                                         totalScore: totalScore,
+                                        canQuit: canQuit,
                                         focusedPlayerIndex: _focusedPlayerIndex,
                                         onBidChanged: { newBid in
                                             stateManager.updateAnnouncement(playerIndex: playerIdx, bid: newBid)
+                                        },
+                                        onQuit: {
+                                            focusedPlayerIndex = nil
+                                            playerToQuit = player
+                                            showQuitConfirmAlert = true
                                         }
                                     )
                                 }
@@ -199,12 +212,26 @@ public struct AnnounceRoundView: View {
                                 currentNavigation = .actual
                             }
                         }
-                        .disabled(round.isDealerRestrictionViolated)
-                        .opacity(round.isDealerRestrictionViolated ? 0.5 : 1.0)
+                        .disabled(dealerViolatedBanner)
+                        .opacity(dealerViolatedBanner ? 0.5 : 1.0)
                         .padding(.top, 8)
                         .padding(.bottom, 30)
                     }
                     .padding(.horizontal, 16)
+                }
+                .alert("Quit Game?", isPresented: $showQuitConfirmAlert) {
+                    Button("Yes, Quit Game", role: .destructive) {
+                        if let p = playerToQuit {
+                            stateManager.quitPlayer(playerIndex: p.position)
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    if let p = playerToQuit {
+                        Text("Does \(p.name.uppercased()) really want to quit? Their name will be removed from the screen, remaining players' order & dealer will reset, and remaining scores stay intact.")
+                    } else {
+                        Text("Are you sure this player wants to quit?")
+                    }
                 }
             }
         }
@@ -262,12 +289,16 @@ public struct AnnounceRoundView: View {
                 .environmentObject(stateManager)
         }
         .onAppear {
-            if let round = currentRound, round.isDealerRestrictionViolated {
+            if let game = stateManager.activeGame,
+               let round = currentRound,
+               round.isDealerRestrictionViolated(players: game.players) {
                 playNativeAlertSound()
             }
         }
-        .onChange(of: currentRound?.totalAnnounced) { _ in
-            if let round = currentRound, round.isDealerRestrictionViolated {
+        .onChange(of: currentRound?.announcements) { _ in
+            if let game = stateManager.activeGame,
+               let round = currentRound,
+               round.isDealerRestrictionViolated(players: game.players) {
                 playNativeAlertSound()
             }
         }
@@ -281,14 +312,16 @@ struct PlayerAnnounceRow: View {
     let cardsPerPlayer: Int
     let currentBid: Int
     let totalScore: Int
+    let canQuit: Bool
     @FocusState var focusedPlayerIndex: Int?
     let onBidChanged: (Int) -> Void
+    let onQuit: () -> Void
     
     @State private var inputText: String = ""
     
     var body: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(player.name.uppercased())
                         .font(.system(size: 24, weight: .black))
@@ -296,9 +329,9 @@ struct PlayerAnnounceRow: View {
                         .allowsTightening(true)
                         .minimumScaleFactor(0.35)
                         .layoutPriority(1)
-                        .foregroundColor(player.hasQuit ? AppTheme.textDim : AppTheme.text)
+                        .foregroundColor(AppTheme.text)
                     
-                    if isDealer && !player.hasQuit {
+                    if isDealer {
                         Text("DEALER")
                             .font(.system(size: 12, weight: .black))
                             .padding(.horizontal, 8)
@@ -308,37 +341,36 @@ struct PlayerAnnounceRow: View {
                             .cornerRadius(8)
                             .fixedSize()
                     }
-                    
-                    if player.hasQuit {
-                        Text("🧊 QUIT")
-                            .font(.system(size: 11, weight: .black))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(red: 224/255.0, green: 242/255.0, blue: 254/255.0))
-                            .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
-                            .cornerRadius(6)
-                            .fixedSize()
-                    }
                 }
                 
-                Text("Net Score: \(totalScore)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(totalScore < 0 ? AppTheme.danger : AppTheme.gold)
+                HStack(spacing: 8) {
+                    Text("Net Score: \(totalScore)")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(totalScore < 0 ? AppTheme.danger : AppTheme.gold)
+                    
+                    if canQuit {
+                        Button(action: onQuit) {
+                            HStack(spacing: 3) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 11))
+                                Text("Quit")
+                                    .font(.system(size: 11, weight: .bold))
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(AppTheme.danger.opacity(0.12))
+                            .foregroundColor(AppTheme.danger)
+                            .cornerRadius(6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
             
             Spacer()
             
-            if player.hasQuit {
-                Text("Score Frozen")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(Color(red: 3/255.0, green: 105/255.0, blue: 161/255.0))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(AppTheme.cardBg)
-                    .cornerRadius(8)
-            } else {
-                // Numeric Input Box with Direct Keyboard & +/- Buttons
-                HStack(spacing: 8) {
+            // Numeric Input Box with Direct Keyboard & +/- Buttons
+            HStack(spacing: 8) {
                     Button(action: {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         let newBid = max(0, currentBid - 1)
@@ -409,7 +441,6 @@ struct PlayerAnnounceRow: View {
                             .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
                     }
                     .disabled(currentBid >= cardsPerPlayer)
-                }
             }
         }
         .padding(12)
