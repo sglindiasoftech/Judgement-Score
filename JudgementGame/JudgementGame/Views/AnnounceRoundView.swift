@@ -320,8 +320,8 @@ struct PlayerAnnounceRow: View {
     @State private var inputText: String = ""
     
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(player.name.uppercased())
                         .font(.system(size: 24, weight: .black))
@@ -343,31 +343,40 @@ struct PlayerAnnounceRow: View {
                     }
                 }
                 
-                HStack(spacing: 8) {
-                    Text("Net Score: \(totalScore)")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(totalScore < 0 ? AppTheme.danger : AppTheme.gold)
-                    
-                    if canQuit {
-                        Button(action: onQuit) {
-                            HStack(spacing: 3) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 11))
-                                Text("Quit")
-                                    .font(.system(size: 11, weight: .bold))
-                            }
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(AppTheme.danger.opacity(0.12))
-                            .foregroundColor(AppTheme.danger)
-                            .cornerRadius(6)
+                if canQuit {
+                    Button(action: onQuit) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                            Text("Quit")
+                                .font(.system(size: 11, weight: .bold))
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(AppTheme.danger.opacity(0.12))
+                        .foregroundColor(AppTheme.danger)
+                        .cornerRadius(6)
                     }
+                    .buttonStyle(.plain)
                 }
             }
             
-            Spacer()
+            Spacer(minLength: 4)
+            
+            VStack(spacing: 1) {
+                Text("\(totalScore)")
+                    .font(.system(size: 24, weight: .black))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundColor(totalScore < 0 ? AppTheme.danger : AppTheme.gold)
+                
+                Text("Net Score")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(AppTheme.textDim)
+                    .fixedSize()
+            }
+            .frame(minWidth: 50)
+            .padding(.trailing, 4)
             
             // Numeric Input Box with Direct Keyboard & +/- Buttons
             HStack(spacing: 8) {
