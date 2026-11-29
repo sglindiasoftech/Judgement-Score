@@ -279,7 +279,7 @@ struct PlayerResultRow: View {
     }
     
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: 6) {
             // Left: Player Name (50% larger font, 24pt) & Dealer Badge
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -303,44 +303,47 @@ struct PlayerResultRow: View {
                     }
                 }
                 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text("Net Score: \(totalScore)")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(totalScore < 0 ? AppTheme.danger : AppTheme.gold)
+                        .fixedSize()
                     
                     if canQuit {
                         Button(action: onQuit) {
-                            HStack(spacing: 3) {
+                            HStack(spacing: 2) {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 10))
                                 Text("Quit")
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.system(size: 10, weight: .bold))
                             }
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
                             .background(AppTheme.danger.opacity(0.12))
                             .foregroundColor(AppTheme.danger)
                             .cornerRadius(6)
+                            .fixedSize()
                         }
                         .buttonStyle(.plain)
                     }
                 }
             }
             
-            Spacer()
+            Spacer(minLength: 4)
             
             // Middle / Blank Space: Bid No. & Points preview (+10)
             VStack(spacing: 1) {
                 Text("Bid: \(announced)")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundColor(AppTheme.text)
                 
                 Text(previewScore >= 0 ? "+\(previewScore)" : "\(previewScore)")
-                    .font(.system(size: 18, weight: .black))
+                    .font(.system(size: 17, weight: .black))
                     .foregroundColor(previewScore >= 0 ? AppTheme.success : AppTheme.danger)
             }
+            .fixedSize()
             
-            Spacer()
+            Spacer(minLength: 4)
             
             // Right: Win / Lost Buttons
             HStack(spacing: 4) {
@@ -356,7 +359,7 @@ struct PlayerResultRow: View {
                             Text("Win")
                                 .font(.system(size: 14, weight: .bold))
                         }
-                        .frame(width: 68, height: 38)
+                        .frame(width: 64, height: 36)
                         .background(currentOutcome == .win ? AppTheme.success : AppTheme.feltLight)
                         .foregroundColor(currentOutcome == .win ? .white : AppTheme.textDim)
                         .cornerRadius(8)
@@ -374,7 +377,7 @@ struct PlayerResultRow: View {
                             Text("Lost")
                                 .font(.system(size: 14, weight: .bold))
                         }
-                        .frame(width: 68, height: 38)
+                        .frame(width: 64, height: 36)
                         .background(currentOutcome == .lost ? AppTheme.danger : AppTheme.feltLight)
                         .foregroundColor(currentOutcome == .lost ? .white : AppTheme.textDim)
                         .cornerRadius(8)

@@ -21,3 +21,4 @@ xcuserdata/
 # App Store Connect API credentials (never commit)
 .appstore_connect.env
 *.p8
+AppStoreScreenshots/

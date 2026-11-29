@@ -17,7 +17,7 @@ public struct RoundSummaryView: View {
         VStack(spacing: 0) {
             if let game = stateManager.activeGame, let round = currentRound {
                 // Header Nav
-                HStack {
+                HStack(spacing: 8) {
                     Button(action: {
                         showGameOptionsAlert = true
                     }) {
@@ -25,11 +25,13 @@ public struct RoundSummaryView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundColor(AppTheme.gold)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     Text("Round \(round.roundNumber) Result")
                         .font(.system(size: 18, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .foregroundColor(AppTheme.text)
-                    Spacer()
+                    Spacer(minLength: 4)
                     HStack(spacing: 6) {
                         Button(action: {
                             isManagePlayersPresented = true
@@ -45,6 +47,7 @@ public struct RoundSummaryView: View {
                             .foregroundColor(AppTheme.text)
                             .cornerRadius(8)
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.border, lineWidth: 1))
+                            .fixedSize()
                         }
                         
                         Button(action: {
@@ -58,6 +61,7 @@ public struct RoundSummaryView: View {
                                 .foregroundColor(AppTheme.gold)
                                 .cornerRadius(8)
                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(AppTheme.border, lineWidth: 1))
+                                .fixedSize()
                         }
                         
                         Button(action: {
@@ -68,6 +72,7 @@ public struct RoundSummaryView: View {
                                 .foregroundColor(AppTheme.danger)
                         }
                     }
+                    .fixedSize()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
