@@ -333,12 +333,12 @@ struct PlayerAnnounceRow: View {
                     
                     if isDealer {
                         Text("DEALER")
-                            .font(.system(size: 12, weight: .black))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                            .font(.system(size: 10, weight: .black))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
                             .background(AppTheme.goldDim)
                             .foregroundColor(.white)
-                            .cornerRadius(8)
+                            .cornerRadius(6)
                             .fixedSize()
                     }
                 }
@@ -375,11 +375,11 @@ struct PlayerAnnounceRow: View {
                     .foregroundColor(AppTheme.textDim)
                     .fixedSize()
             }
-            .frame(minWidth: 50)
-            .padding(.trailing, 4)
+            .frame(minWidth: 46)
+            .padding(.trailing, 2)
             
             // Numeric Input Box with Direct Keyboard & +/- Buttons
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                     Button(action: {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         let newBid = max(0, currentBid - 1)
@@ -387,23 +387,23 @@ struct PlayerAnnounceRow: View {
                         onBidChanged(newBid)
                     }) {
                         Image(systemName: "minus")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundColor(AppTheme.gold)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 32, height: 32)
                             .background(AppTheme.feltGreen)
                             .clipShape(Circle())
                             .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
                     }
                     .disabled(currentBid <= 0)
                     
-                    // Direct numeric text field with 100% larger bid quantity font
+                    // Direct numeric text field with enlarged bid quantity font
                     TextField("0", text: $inputText)
                         .focused($focusedPlayerIndex, equals: player.position)
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.center)
-                        .font(.system(size: 28, weight: .black))
+                        .font(.system(size: 26, weight: .black))
                         .foregroundColor(AppTheme.text)
-                        .frame(width: 60, height: 44)
+                        .frame(width: 52, height: 40)
                         .background(AppTheme.inputBg)
                         .cornerRadius(10)
                         .overlay(
@@ -442,9 +442,9 @@ struct PlayerAnnounceRow: View {
                         onBidChanged(newBid)
                     }) {
                         Image(systemName: "plus")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundColor(AppTheme.gold)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 32, height: 32)
                             .background(AppTheme.feltGreen)
                             .clipShape(Circle())
                             .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
